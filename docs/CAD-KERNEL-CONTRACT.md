@@ -47,6 +47,16 @@ C++ `try`, which this LLVM's WebAssembly backend miscompiles (legacy EH: an inva
 V8 and wasm-opt; exnref EH: the compiler crashes in CFGStackify). WebAssembly has no signals to
 convert anyway, so OCCT behaves as its MSVC build (exceptions are thrown directly) and matches the
 consumers, which never define it. The OCCT build validates every object with `wasm-validate`.
+
+The other side of that choice: where native OCCT survives a null-handle access only because the
+signal becomes a `Standard_Failure`, WebAssembly traps and the module is gone. One such path is
+patched (`toolchain/occt/0002-Geom2dAdaptor-unloaded-curve-throws.patch`, applied by
+`build-deps.sh occt` after the BRepMesh patch; `occt-patches.txt` in the prefix records the set):
+`Geom2dAdaptor_Curve` evaluated with no curve loaded throws `Standard_NullObject` instead of calling
+through the null handle. ChFi3d's surface/restriction blend hits it when a fillet's rolling ball
+reaches a face boundary it has no 2D curve for: a 2 mm fillet on any edge (or `face_group: All`) of
+a box shelled 2 mm trapped `feature_preview` and `add_feature` alike ("memory access out of
+bounds"); the fillet now fails as on desktop ("fillet radius too large for this geometry").
 OCCT's thread pool is pinned to the calling thread at start-up (`OSD_ThreadPool::DefaultPool(1)`),
 so BRepMesh/BOP "parallel" loops run inline.
 
