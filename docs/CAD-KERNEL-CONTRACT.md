@@ -522,11 +522,27 @@ carries `{ok, bodies (count), error, generation}`.
 | `surface_loft` | McpControl: `profiles`, `ruled` | `feature_index` |
 | `thicken_surface` / `surface_offset` | McpControl: `body`, `thickness`,`flip` / `offset` | `feature_index` |
 | `box` / `cylinder` / `cone` / `sphere` / `torus` | **CubbySlicer v1.2** (Orca has no primitive feature): `plane`=XY (name or frame), `x`,`y` (plane frame), `z` (along the normal), `name`; box `width` (plane X)=20, `depth`=20, `height`=20 (along the normal), centred on the point, base on the plane; cylinder `radius`=10, `height`=20; cone `radius1` (base)=10, `radius2` (top)=0, `height`=20 (radii ≥ 0, not both 0, not equal); sphere `radius`=10 (centre at +radius: resting on the plane); torus `major_radius`=10, `minor_radius`=2.5 (< major; centre at +minor). CubbyCAD's shape frame. | `primitive_index, body` — **one Import feature** holding the exact B-rep (`BRepPrimAPI_Make*`): saved as BRep text in `orca_cad.bin` like an imported STEP solid and read back by Orca 2.5.0's own recipe code (tested: Orca's `serialize_recipe` / `deserialize_recipe` round trip in the kernel; desktop Orca runs that code on the same OCCT 8.0.1 — not run here). **Not parametric**: the dimensions are baked into the B-rep (no field edits them; delete and add again, or use Sketch + Extrude / Revolve for an editable shape). Bad dimensions → -32602 |
-| `import_step` | blob = STEP file (McpControl takes a `path`) | `imported, first_feature` (one Import feature per solid) |
+| `import_step` | blob = STEP file (McpControl takes a `path`) | `imported, first_feature` (one Import feature per solid), `colors`, `face_colors` (see below) |
 | `import_mesh` | blob = mesh, `{positions:{offset,count}, indices:{offset,count}}` (Float32 xyz / Uint32), `tolerance`=0.01, `merge_angle_deg`=5 (McpControl takes a `path`) | McpControl conversion report (`watertight`, `is_solid`, `faces_final`, …) |
 
 Any feature type, with every field, can also be created with `add_feature` (that is how a UI
 should create Sweep/Loft/Plane/… with full control) and edited afterwards with `set_feature`.
+
+**STEP colours** (2026-11-17, additive; recipes unchanged). `import_step` reads the file through
+XCAF (`STEPCAFControl_Reader`, colour mode on; the same `STEPControl_Reader` transfer and the same
+solid order as before, falling back to the plain reader if the XCAF pass fails) and reports, per
+imported solid in order:
+
+* `colors[i]`: `[r, g, b, a]` in 0..1 (sRGB) or `null`. The solid's own colour (surface, then
+  generic), else its part's (the label it is a subshape of, an assembly instance, the shape an
+  instance refers to), else the one colour every face shares.
+* `face_colors[i]`: the solid's faces' own colours by face id (the body's ids right after the
+  import, `TopExp_Explorer` order like `face_by_index`), or `null` when no face has one. KiCad
+  exports colour face by face (a resistor: 26 faces, 3 colours, no solid colour).
+
+Nothing is applied or saved: the host sets body colours with `set_body` (the editor uses the
+solid colour, else the faces' most common colour, and shows the face colours until the next edit
+renumbers the faces). Linking the XCAF reader adds about 2.2 MB to `cad.wasm` (21.8 → 24.0 MB).
 
 ### Bodies
 
